@@ -1,5 +1,7 @@
 mod music;
 #[cfg(windows)]
+mod progress;
+#[cfg(windows)]
 mod smtc;
 mod tray;
 use tauri::{Emitter, Manager};
@@ -48,8 +50,7 @@ pub fn run() {
       apply_widget_window_options,
       get_click_through_status,
       get_music_snapshot,
-      music_source_command,
-      log_music_diagnostic
+      music_source_command
     ])
     .on_window_event(|window, event| {
       if window.label() == "main" {
@@ -79,6 +80,7 @@ pub fn run() {
         app.handle().plugin(
           tauri_plugin_log::Builder::default()
             .level(log::LevelFilter::Info)
+            .level_for("app_lib", log::LevelFilter::Debug)
             .build(),
         )?;
       }
@@ -116,11 +118,6 @@ fn get_music_snapshot(
     manager: tauri::State<'_, music::MusicSourceManager>,
 ) -> Result<music::MusicSnapshot, String> {
     music::get_snapshot(manager)
-}
-
-#[tauri::command]
-fn log_music_diagnostic(message: String) {
-    log::info!("[SMTC-DIAG] {message}");
 }
 
 #[tauri::command]

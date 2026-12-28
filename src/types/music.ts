@@ -41,6 +41,7 @@ export interface MusicSnapshot {
   sessionId: string | null;
   track: Track | null;
   playbackState: PlaybackState;
+  playbackRate: number;
   positionSeconds: number;
   positionUpdatedAtMs: number;
   durationSeconds: number | null;

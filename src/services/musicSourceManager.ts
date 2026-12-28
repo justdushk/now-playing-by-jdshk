@@ -99,26 +99,6 @@ export class BrowserPrototypeBridge implements DesktopPlatformBridge {
 export const desktopBridge = new BrowserPrototypeBridge();
 
 const EMPTY_CAPABILITIES: MusicCommandCapabilities = { play: false, pause: false, next: false, previous: false, seek: false };
-const PENDING_SEEK_WINDOW_MS = 1_500;
-const SEEK_POSITION_TOLERANCE_SECONDS = 0.75;
-
-export function recordMusicDiagnostic(message: string): void {
-  if (!import.meta.env.DEV) return;
-  void invoke('log_music_diagnostic', { message }).catch((error: unknown) => {
-    console.warn('Could not write the temporary SMTC diagnostic:', error);
-  });
-}
-
-interface PendingSeek {
-  sourceId: MusicSourceId;
-  sessionId: string | null;
-  trackId: string | null;
-  requestedPosition: number;
-  previousPosition: number;
-  requestedAtMs: number;
-  expiresAtMs: number;
-}
-
 /** Tauri IPC adapter; all platform-specific details stay behind this boundary. */
 class WindowsSmtcAdapter implements MusicProviderAdapter {
   readonly sourceId = 'windows-smtc' as const;
@@ -162,7 +142,6 @@ export class MusicSourceManager {
   private sourceSnapshots = new Map<MusicSourceId, MusicSnapshot>();
   private activeSourceId: MusicSourceId | null = null;
   private startPromise: Promise<() => void> | null = null;
-  private pendingSeek: PendingSeek | null = null;
 
   constructor(adapter: MusicProviderAdapter) {
     this.registerAdapter(adapter);
@@ -215,101 +194,17 @@ export class MusicSourceManager {
   }
 
   async seekTo(positionSeconds: number): Promise<void> {
-    const sourceId = this.activeSourceId;
-    const adapter = sourceId ? this.adapters.get(sourceId) : undefined;
+    const adapter = this.activeSourceId ? this.adapters.get(this.activeSourceId) : undefined;
     if (!adapter) throw new Error('No active music source');
-    const current = this.snapshot ?? emptyMusicSnapshot();
-    const requestedAtMs = Date.now();
-    recordMusicDiagnostic(`frontend_seek_requested at_ms=${requestedAtMs} source=${sourceId} session_id=${current.sessionId} track_id=${current.track?.id ?? null} requested_seconds=${positionSeconds.toFixed(3)} current_position_seconds=${current.positionSeconds.toFixed(3)} anchor_ms=${current.positionUpdatedAtMs} duration_seconds=${current.durationSeconds} revision=${current.revision}`);
-    const pending: PendingSeek = {
-      sourceId: sourceId!,
-      sessionId: current.sessionId,
-      trackId: current.track?.id ?? null,
-      requestedPosition: Math.max(0, positionSeconds),
-      previousPosition: current.positionSeconds,
-      requestedAtMs,
-      expiresAtMs: requestedAtMs + PENDING_SEEK_WINDOW_MS,
-    };
-    this.pendingSeek = pending;
-    this.publish(this.withPosition(current, pending.requestedPosition, requestedAtMs));
-    try {
-      await adapter.seekTo(pending.requestedPosition);
-    } catch (error) {
-      if (this.pendingSeek === pending) this.pendingSeek = null;
-      const latest = this.sourceSnapshots.get(sourceId!) ?? current;
-      this.publish(latest);
-      throw error;
-    }
+    await adapter.seekTo(Math.max(0, positionSeconds));
   }
 
+  /** The native side owns position tracking; here only out-of-order delivery is rejected. */
   private acceptSnapshot(sourceId: MusicSourceId, snapshot: MusicSnapshot) {
     const previous = this.sourceSnapshots.get(sourceId);
-    recordMusicDiagnostic(`typescript_snapshot_received at_ms=${Date.now()} source=${sourceId} session_id=${snapshot.sessionId} track_id=${snapshot.track?.id ?? null} revision=${snapshot.revision} incoming_position_seconds=${snapshot.positionSeconds.toFixed(3)} incoming_anchor_ms=${snapshot.positionUpdatedAtMs} playback_state=${snapshot.playbackState} previous_revision=${previous?.revision ?? null} previous_position_seconds=${previous?.positionSeconds ?? null} previous_anchor_ms=${previous?.positionUpdatedAtMs ?? null}`);
-    if (previous && snapshot.revision <= previous.revision) {
-      recordMusicDiagnostic(`typescript_snapshot_dropped source=${sourceId} session_id=${snapshot.sessionId} revision=${snapshot.revision} previous_revision=${previous.revision} reason=non_increasing_revision`);
-      return;
-    }
-
-    let currentSnapshot = snapshot;
-    let pendingPositionHandled = false;
-    const pending = this.pendingSeek;
-    if (pending?.sourceId === sourceId) {
-      const sameTrack = pending.sessionId === snapshot.sessionId
-        && pending.trackId === (snapshot.track?.id ?? null)
-        && snapshot.track !== null;
-      if (!sameTrack || Date.now() >= pending.expiresAtMs) {
-        this.pendingSeek = null;
-      } else {
-        const position = snapshot.positionSeconds;
-        const timelineIsFresh = snapshot.positionUpdatedAtMs > pending.requestedAtMs;
-        const matchesRequestedPosition = Math.abs(position - pending.requestedPosition) <= SEEK_POSITION_TOLERANCE_SECONDS;
-        const isExternalSeek = Math.abs(position - pending.previousPosition) > SEEK_POSITION_TOLERANCE_SECONDS
-          && !matchesRequestedPosition;
-        if (timelineIsFresh || matchesRequestedPosition || isExternalSeek) {
-          recordMusicDiagnostic(`typescript_pending_seek_resolved session_id=${snapshot.sessionId} revision=${snapshot.revision} timeline_fresh=${timelineIsFresh} matches_target=${matchesRequestedPosition} external_position_change=${isExternalSeek} position_seconds=${position.toFixed(3)}`);
-          this.pendingSeek = null;
-          pendingPositionHandled = true;
-        } else {
-          recordMusicDiagnostic(`typescript_pending_seek_held session_id=${snapshot.sessionId} revision=${snapshot.revision} incoming_position_seconds=${position.toFixed(3)} held_position_seconds=${pending.requestedPosition.toFixed(3)} expires_at_ms=${pending.expiresAtMs}`);
-          currentSnapshot = this.withPosition(snapshot, pending.requestedPosition, pending.requestedAtMs);
-          pendingPositionHandled = true;
-        }
-      }
-    }
-    const sameTrack = previous?.sessionId === snapshot.sessionId
-      && previous?.track?.id === snapshot.track?.id
-      && snapshot.track !== null;
-    if (!pendingPositionHandled && sameTrack && previous.positionUpdatedAtMs > currentSnapshot.positionUpdatedAtMs) {
-      recordMusicDiagnostic(`typescript_position_preserved source=${sourceId} session_id=${snapshot.sessionId} revision=${snapshot.revision} reason=older_position_anchor incoming_position_seconds=${currentSnapshot.positionSeconds.toFixed(3)} incoming_anchor_ms=${currentSnapshot.positionUpdatedAtMs} preserved_position_seconds=${previous.positionSeconds.toFixed(3)} preserved_anchor_ms=${previous.positionUpdatedAtMs}`);
-      currentSnapshot = {
-        ...currentSnapshot,
-        positionSeconds: previous.positionSeconds,
-        positionUpdatedAtMs: previous.positionUpdatedAtMs,
-        durationSeconds: currentSnapshot.durationSeconds ?? previous.durationSeconds,
-        track: currentSnapshot.track
-          ? {
-            ...currentSnapshot.track,
-            positionSeconds: previous.positionSeconds,
-            durationSeconds: currentSnapshot.durationSeconds ?? previous.durationSeconds,
-          }
-          : null,
-      };
-    }
-
-    this.sourceSnapshots.set(sourceId, currentSnapshot);
-    recordMusicDiagnostic(`typescript_snapshot_accepted source=${sourceId} session_id=${snapshot.sessionId} revision=${snapshot.revision} position_seconds=${currentSnapshot.positionSeconds.toFixed(3)} anchor_ms=${currentSnapshot.positionUpdatedAtMs} playback_state=${currentSnapshot.playbackState}`);
-    if (sourceId === this.activeSourceId) this.publish(currentSnapshot);
-  }
-
-  private withPosition(snapshot: MusicSnapshot, positionSeconds: number, positionUpdatedAtMs: number): MusicSnapshot {
-    return {
-      ...snapshot,
-      positionSeconds,
-      positionUpdatedAtMs,
-      track: snapshot.track
-        ? { ...snapshot.track, positionSeconds }
-        : null,
-    };
+    if (previous && snapshot.revision <= previous.revision) return;
+    this.sourceSnapshots.set(sourceId, snapshot);
+    if (sourceId === this.activeSourceId) this.publish(snapshot);
   }
 
   private publish(snapshot: MusicSnapshot) {
@@ -331,6 +226,7 @@ export function emptyMusicSnapshot(): MusicSnapshot {
     sessionId: null,
     track: null,
     playbackState: 'stopped',
+    playbackRate: 1,
     positionSeconds: 0,
     positionUpdatedAtMs: Date.now(),
     durationSeconds: null,

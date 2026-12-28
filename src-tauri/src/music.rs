@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter};
 
 pub const SNAPSHOT_EVENT: &str = "music:snapshot";
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MusicCommandCapabilities {
     pub play: bool,
@@ -19,7 +19,7 @@ pub struct MusicCommandCapabilities {
     pub seek: bool,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MusicTrack {
     pub id: String,
@@ -37,7 +37,7 @@ pub struct MusicTrack {
     pub release_year: i32,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MusicSnapshot {
     pub revision: u64,
@@ -46,6 +46,7 @@ pub struct MusicSnapshot {
     pub session_id: Option<String>,
     pub track: Option<MusicTrack>,
     pub playback_state: String,
+    pub playback_rate: f64,
     pub position_seconds: f64,
     pub position_updated_at_ms: u64,
     pub duration_seconds: Option<f64>,
@@ -62,6 +63,7 @@ impl Default for MusicSnapshot {
             session_id: None,
             track: None,
             playback_state: "stopped".into(),
+            playback_rate: 1.0,
             position_seconds: 0.0,
             position_updated_at_ms: now_ms(),
             duration_seconds: None,
@@ -97,6 +99,30 @@ impl MusicSourceManager {
 
     pub fn next_session_id(&self) -> u64 {
         self.next_session_id.fetch_add(1, Ordering::Relaxed)
+    }
+
+    #[cfg(windows)]
+    pub fn publish_if_changed(&self, app: &AppHandle, mut snapshot: MusicSnapshot) {
+        let Ok(current) = self.snapshot() else {
+            return;
+        };
+        snapshot.revision = current.revision;
+        if snapshot.track.is_none() && current.track.is_none() {
+            // An empty snapshot is stamped with the current time; that is not a change.
+            snapshot.position_updated_at_ms = current.position_updated_at_ms;
+        }
+        if snapshot == current {
+            return;
+        }
+        log::debug!(
+            "Media snapshot: {} position={:.2} anchor={} duration={:?} track={:?}",
+            snapshot.playback_state,
+            snapshot.position_seconds,
+            snapshot.position_updated_at_ms,
+            snapshot.duration_seconds,
+            snapshot.track.as_ref().map(|track| &track.title),
+        );
+        self.publish(app, snapshot);
     }
 
     pub fn publish(&self, app: &AppHandle, mut snapshot: MusicSnapshot) -> u64 {

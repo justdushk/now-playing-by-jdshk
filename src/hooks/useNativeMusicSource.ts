@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MusicCommandCapabilities, MusicSnapshot, Track, WidgetSettings } from '../types/music';
-import { createWindowsMusicSourceManager, emptyMusicSnapshot, recordMusicDiagnostic, type MusicSourceManager } from '../services/musicSourceManager';
+import { createWindowsMusicSourceManager, emptyMusicSnapshot, type MusicSourceManager } from '../services/musicSourceManager';
 import { t } from '../i18n';
 import defaultArtwork from '../assets/images/white_canvas.svg';
 
@@ -27,17 +27,8 @@ export function useNativeMusicSource(settings: WidgetSettings) {
     let active = true;
     const unsubscribe = manager.subscribe((next) => {
       if (!active) return;
-      const receivedAt = Date.now();
-      const elapsed = next.playbackState === 'playing'
-        ? Math.max(0, receivedAt - next.positionUpdatedAtMs) / 1_000
-        : 0;
-      const interpolated = Math.max(0, next.positionSeconds + elapsed);
-      const renderedPosition = next.durationSeconds === null
-        ? interpolated
-        : Math.min(next.durationSeconds, interpolated);
-      recordMusicDiagnostic(`react_snapshot_applied at_ms=${receivedAt} session_id=${next.sessionId} track_id=${next.track?.id ?? null} revision=${next.revision} position_seconds=${next.positionSeconds.toFixed(3)} anchor_ms=${next.positionUpdatedAtMs} playback_state=${next.playbackState} duration_seconds=${next.durationSeconds} interpolated_ui_position_seconds=${renderedPosition.toFixed(3)}`);
       setSnapshot(next);
-      setNow(receivedAt);
+      setNow(Date.now());
     });
     void manager.start().catch((error: unknown) => {
       console.error('Could not start the Windows music source manager:', error);
@@ -67,7 +58,7 @@ export function useNativeMusicSource(settings: WidgetSettings) {
   }, [snapshot.track?.id, snapshot.revision, settings.mode, settings.notificationDurationSeconds]);
 
   const elapsedSeconds = snapshot.playbackState === 'playing'
-    ? Math.max(0, now - snapshot.positionUpdatedAtMs) / 1000
+    ? Math.max(0, now - snapshot.positionUpdatedAtMs) / 1000 * snapshot.playbackRate
     : 0;
   const currentPosition = Math.max(0, snapshot.positionSeconds + elapsedSeconds);
   const positionSeconds = snapshot.durationSeconds === null ? currentPosition : Math.min(snapshot.durationSeconds, currentPosition);
@@ -98,7 +89,7 @@ export function useNativeMusicSource(settings: WidgetSettings) {
       snapshot.durationSeconds === null ? position : Math.min(snapshot.durationSeconds, position),
     );
     const updatedAt = Date.now();
-    recordMusicDiagnostic(`react_seek_dispatched at_ms=${updatedAt} session_id=${snapshot.sessionId} track_id=${snapshot.track?.id ?? null} revision=${snapshot.revision} requested_seconds=${requestedPosition.toFixed(3)} displayed_position_seconds=${snapshot.positionSeconds.toFixed(3)} anchor_ms=${snapshot.positionUpdatedAtMs} duration_seconds=${snapshot.durationSeconds}`);
+    setNow(updatedAt);
     setSnapshot((current) => ({
       ...current,
       positionSeconds: requestedPosition,
@@ -111,7 +102,7 @@ export function useNativeMusicSource(settings: WidgetSettings) {
       console.error('SMTC seek failed:', error);
       setSnapshot(manager.getSnapshot());
     });
-  }, [manager, snapshot.capabilities.seek]);
+  }, [manager, snapshot.capabilities.seek, snapshot.durationSeconds]);
 
   return {
     currentTrack,
