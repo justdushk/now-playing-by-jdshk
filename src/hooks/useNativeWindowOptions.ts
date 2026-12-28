@@ -5,6 +5,7 @@ import type { WidgetSettings } from '../types/music';
 
 interface UseNativeWindowOptionsArgs {
   settings: WidgetSettings;
+  isWidgetVisible: boolean;
   updateSettings: (patch: Partial<WidgetSettings>) => void;
   publishCurrentSettings: () => void;
 }
@@ -16,6 +17,7 @@ interface AppliedWindowOptions {
 
 export function useNativeWindowOptions({
   settings,
+  isWidgetVisible,
   updateSettings,
   publishCurrentSettings,
 }: UseNativeWindowOptionsArgs) {
@@ -33,6 +35,8 @@ export function useNativeWindowOptions({
       const requestedSettings = {
         alwaysOnTop: settingsRef.current.alwaysOnTop,
         clickThrough: settingsRef.current.clickThrough,
+        // A dismissed notification must not block the windows underneath it.
+        passThrough: !isWidgetVisible,
       };
       try {
         const result = await invoke<AppliedWindowOptions>('apply_widget_window_options', requestedSettings);
@@ -61,7 +65,7 @@ export function useNativeWindowOptions({
     return () => {
       active = false;
     };
-  }, [settings.alwaysOnTop, settings.clickThrough, updateSettings, publishCurrentSettings]);
+  }, [settings.alwaysOnTop, settings.clickThrough, isWidgetVisible, updateSettings, publishCurrentSettings]);
 
   useEffect(() => {
     if (!clickThroughNotice) return;

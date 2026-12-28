@@ -60,7 +60,7 @@ function WidgetWindowApp() {
   } = useNativeMusicSource(settings);
 
   const publishCurrentSettings = useWidgetSettingsSync({ updateSettings, getSettings });
-  const { clickThroughNotice, clickThroughActive } = useNativeWindowOptions({ settings, updateSettings, publishCurrentSettings });
+  const { clickThroughNotice, clickThroughActive } = useNativeWindowOptions({ settings, isWidgetVisible, updateSettings, publishCurrentSettings });
   useNativeTray({ settings, updateSettings, publishCurrentSettings });
   const customCoverUrl = useCustomImageUrl(settings, 'cover', updateSettings);
   const customVinylUrl = useCustomImageUrl(settings, 'vinyl', updateSettings);

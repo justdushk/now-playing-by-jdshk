@@ -94,10 +94,12 @@ export function NowPlayingWidget({
       aria-hidden={!isVisible}
       data-tauri-drag-region={dragRegionAttribute}
       style={{ zoom: settings.widgetScale }}
-      className={`motion-safe-only transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] max-w-full ${
+      // Appears at once and fades out; `invisible` applies only when the fade has finished.
+      // A plain opacity fade has no movement, so it also runs with reduced motion.
+      className={`max-w-full ${
         isVisible
-          ? 'opacity-100 translate-y-0 scale-100'
-          : 'opacity-0 translate-y-3 scale-[0.97] pointer-events-none'
+          ? 'opacity-100'
+          : 'invisible opacity-0 pointer-events-none transition-[opacity,visibility] duration-1000 ease-linear'
       }`}
     >
       {/* Horizontal dark desktop widget surface */}

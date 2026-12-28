@@ -156,7 +156,7 @@ export function SettingsPanel({
             </button>
           ))}
         </div>
-        {(settings.coverMode === 'custom' || settings.customCoverId) && (
+        {settings.coverMode === 'custom' && (
           <div className="space-y-2">
             <div className="flex gap-2">
               <button
@@ -197,9 +197,9 @@ export function SettingsPanel({
               />
             )}
             <p className="text-[11px] text-[#7C8391]">{t(settings.language, 'PNG, JPG or WebP · up to 100 MB; GIF · up to 20 MB')}</p>
-            {coverError && <p role="alert" className="text-[11px] text-red-300">{t(settings.language, coverError)}</p>}
           </div>
         )}
+        {coverError && <p role="alert" className="text-[11px] text-red-300">{t(settings.language, coverError)}</p>}
       </div>
 
       <div className="space-y-3 pt-2 border-t border-white/[0.06]">
@@ -225,7 +225,7 @@ export function SettingsPanel({
             </button>
           ))}
         </div>
-        {(settings.vinylTextureMode === 'custom' || settings.customVinylId) && (
+        {settings.vinylTextureMode === 'custom' && (
           <div className="space-y-2">
             <div className="flex gap-2">
               <button
@@ -266,9 +266,9 @@ export function SettingsPanel({
               />
             )}
             <p className="text-[11px] text-[#7C8391]">{t(settings.language, 'PNG, JPG or WebP · up to 100 MB; GIF · up to 20 MB')}</p>
-            {vinylError && <p role="alert" className="text-[11px] text-red-300">{t(settings.language, vinylError)}</p>}
           </div>
         )}
+        {vinylError && <p role="alert" className="text-[11px] text-red-300">{t(settings.language, vinylError)}</p>}
       </div>
 
       <div className="space-y-3 pt-2 border-t border-white/[0.06]">

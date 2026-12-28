@@ -192,6 +192,7 @@ fn apply_widget_window_options(
     state: tauri::State<'_, tray::TrayMenuState>,
     always_on_top: bool,
     click_through: bool,
+    pass_through: bool,
 ) -> Result<AppliedWindowOptions, String> {
     let widget = app
         .get_webview_window("main")
@@ -202,7 +203,7 @@ fn apply_widget_window_options(
         .set_always_on_top(always_on_top)
         .map_err(|error| error.to_string())?;
     widget
-        .set_ignore_cursor_events(effective_click_through)
+        .set_ignore_cursor_events(effective_click_through || pass_through)
         .map_err(|error| error.to_string())?;
     Ok(AppliedWindowOptions {
         click_through_active: effective_click_through,
