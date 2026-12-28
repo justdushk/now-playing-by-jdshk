@@ -7,7 +7,7 @@ use std::{
     },
 };
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::tray::{TrayIcon, TrayIconBuilder};
+use tauri::tray::{TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 const TRAY_ACTION_EVENT: &str = "tray:action";
@@ -34,10 +34,17 @@ pub struct TraySettings {
     labels: HashMap<String, String>,
 }
 
+/// The show/hide menu item together with the action its current text promises.
+struct ToggleItem {
+    item: MenuItem<Wry>,
+    hides: bool,
+}
+
 #[derive(Default)]
 pub struct TrayMenuState {
     tray: Mutex<Option<TrayIcon<Wry>>>,
     settings: Mutex<Option<TraySettings>>,
+    toggle: Mutex<Option<ToggleItem>>,
     emergency_shortcut_available: AtomicBool,
 }
 
@@ -60,10 +67,7 @@ pub fn initialize(
     *state.settings.lock().map_err(menu_error)? = Some(settings.clone());
     let mut tray = state.tray.lock().map_err(menu_error)?;
     if tray.is_none() {
-        let visible = app
-            .get_webview_window("main")
-            .and_then(|window| window.is_visible().ok())
-            .unwrap_or(true);
+        let visible = widget_on_screen(app);
         let menu = build_menu(
             app,
             &settings,
@@ -78,6 +82,14 @@ pub fn initialize(
       .menu(&menu)
       .tooltip(label(&settings, "Now Playing"))
       .show_menu_on_left_click(true)
+      .on_tray_icon_event(|tray, event| {
+        // Hovering always precedes opening the menu, so the item is current by then.
+        if let TrayIconEvent::Enter { .. } = event {
+          if let Err(error) = refresh_toggle_item(tray.app_handle()) {
+            log::error!("Could not update the widget visibility menu item: {error}");
+          }
+        }
+      })
       .on_menu_event(|app, event| {
         let id = event.id().as_ref();
         if id == "exit" {
@@ -100,10 +112,7 @@ pub fn initialize(
       .map_err(menu_error)?);
     }
     if let Some(icon) = tray.as_ref() {
-        let visible = app
-            .get_webview_window("main")
-            .and_then(|window| window.is_visible().ok())
-            .unwrap_or(true);
+        let visible = widget_on_screen(app);
         icon.set_menu(Some(build_menu(
             app,
             &settings,
@@ -121,11 +130,7 @@ pub fn sync_menu(state: &TrayMenuState, settings: &TraySettings) -> Result<(), S
     *state.settings.lock().map_err(menu_error)? = Some(settings.clone());
     let tray = state.tray.lock().map_err(menu_error)?;
     if let Some(icon) = tray.as_ref() {
-        let visible = icon
-            .app_handle()
-            .get_webview_window("main")
-            .and_then(|window| window.is_visible().ok())
-            .unwrap_or(true);
+        let visible = widget_on_screen(icon.app_handle());
         icon.set_menu(Some(build_menu(
             icon.app_handle(),
             settings,
@@ -148,27 +153,73 @@ pub fn refresh_visibility_menu(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the user can currently see the widget: shown and not behind other windows.
+fn widget_on_screen(app: &AppHandle) -> bool {
+    let Some(window) = app.get_webview_window("main") else {
+        return true;
+    };
+    if !window.is_visible().unwrap_or(true) {
+        return false;
+    }
+    #[cfg(windows)]
+    if let Ok(handle) = window.hwnd() {
+        return !crate::occlusion::is_mostly_covered(handle.0);
+    }
+    true
+}
+
+/// Updates only the show/hide item, so it is safe while the menu is about to open.
+fn refresh_toggle_item(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<TrayMenuState>();
+    let on_screen = widget_on_screen(app);
+    let settings = state.settings.lock().map_err(menu_error)?.clone();
+    let mut toggle = state.toggle.lock().map_err(menu_error)?;
+    if let (Some(settings), Some(toggle)) = (settings, toggle.as_mut()) {
+        if toggle.hides != on_screen {
+            toggle
+                .item
+                .set_text(label(&settings, toggle_label(on_screen)))
+                .map_err(menu_error)?;
+            toggle.hides = on_screen;
+        }
+    }
+    Ok(())
+}
+
+fn toggle_label(widget_on_screen: bool) -> &'static str {
+    if widget_on_screen {
+        "Hide Widget"
+    } else {
+        "Show Widget"
+    }
+}
+
 fn toggle_widget_visibility(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        match window.is_visible() {
-            Ok(true) => {
-                if let Err(error) = window.hide() {
-                    log::error!("Could not hide the widget window: {error}");
-                }
-            }
-            Ok(false) => {
-                if let Err(error) = window.show() {
-                    log::error!("Could not show the widget window: {error}");
-                }
-                if let Err(error) = window.set_focus() {
-                    log::error!("Could not focus the widget window: {error}");
-                }
-            }
-            Err(error) => log::error!("Could not determine widget window visibility: {error}"),
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    // Do what the menu item said, even if windows moved since the menu was opened.
+    let hide = app
+        .state::<TrayMenuState>()
+        .toggle
+        .lock()
+        .ok()
+        .and_then(|toggle| toggle.as_ref().map(|toggle| toggle.hides))
+        .unwrap_or_else(|| widget_on_screen(app));
+    if hide {
+        if let Err(error) = window.hide() {
+            log::error!("Could not hide the widget window: {error}");
         }
-        if let Err(error) = refresh_visibility_menu(app) {
-            log::error!("Could not update the widget visibility menu item: {error}");
+    } else {
+        if let Err(error) = window.show() {
+            log::error!("Could not show the widget window: {error}");
         }
+        if let Err(error) = window.set_focus() {
+            log::error!("Could not focus the widget window: {error}");
+        }
+    }
+    if let Err(error) = refresh_visibility_menu(app) {
+        log::error!("Could not update the widget visibility menu item: {error}");
     }
 }
 
@@ -491,19 +542,18 @@ fn build_menu(
     )
     .map_err(menu_error)?;
     let separator = PredefinedMenuItem::separator(app).map_err(menu_error)?;
-    let toggle_label = if widget_visible {
-        "Hide Widget"
-    } else {
-        "Show Widget"
-    };
     let show = MenuItem::with_id(
         app,
         "toggle-widget",
-        label(settings, toggle_label),
+        label(settings, toggle_label(widget_visible)),
         true,
         None::<&str>,
     )
     .map_err(menu_error)?;
+    *app.state::<TrayMenuState>().toggle.lock().map_err(menu_error)? = Some(ToggleItem {
+        item: show.clone(),
+        hides: widget_visible,
+    });
     let always_on_top = CheckMenuItem::with_id(
         app,
         "always-on-top-toggle",

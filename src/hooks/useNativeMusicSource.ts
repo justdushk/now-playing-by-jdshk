@@ -46,16 +46,19 @@ export function useNativeMusicSource(settings: WidgetSettings) {
     return () => window.clearInterval(timer);
   }, [snapshot.playbackState, snapshot.positionUpdatedAtMs]);
 
+  const trackId = snapshot.track?.id ?? null;
   useEffect(() => {
-    const trackId = snapshot.track?.id ?? null;
-    if (trackId && trackId !== previousTrackIdRef.current && settings.mode === 'notification') {
-      setNotificationVisible(true);
-      const timer = window.setTimeout(() => setNotificationVisible(false), settings.notificationDurationSeconds * 1000);
-      previousTrackIdRef.current = trackId;
-      return () => window.clearTimeout(timer);
-    }
+    if (trackId === previousTrackIdRef.current) return;
     previousTrackIdRef.current = trackId;
-  }, [snapshot.track?.id, snapshot.revision, settings.mode, settings.notificationDurationSeconds]);
+    setNotificationVisible(trackId !== null && settings.mode === 'notification');
+  }, [trackId, settings.mode]);
+
+  // Kept apart from snapshot updates: those arrive constantly and must not cancel the timer.
+  useEffect(() => {
+    if (!notificationVisible) return;
+    const timer = window.setTimeout(() => setNotificationVisible(false), settings.notificationDurationSeconds * 1000);
+    return () => window.clearTimeout(timer);
+  }, [notificationVisible, trackId, settings.notificationDurationSeconds]);
 
   const elapsedSeconds = snapshot.playbackState === 'playing'
     ? Math.max(0, now - snapshot.positionUpdatedAtMs) / 1000 * snapshot.playbackRate

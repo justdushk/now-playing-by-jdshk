@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ImagePlus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   VINYL_COLOR_OPTIONS,
@@ -57,6 +58,8 @@ export function SettingsPanel({
   backgroundError = null,
   clickThroughAvailable = true,
 }: SettingsPanelProps) {
+  const [confirmingReset, setConfirmingReset] = useState(false);
+
   const handleBrowserFile = (
     event: React.ChangeEvent<HTMLInputElement>,
     onChoose?: (file?: File) => void,
@@ -81,13 +84,53 @@ export function SettingsPanel({
 
         <button
           type="button"
-          onClick={onResetSettings}
+          onClick={() => setConfirmingReset(true)}
+          aria-expanded={confirmingReset}
           title={t(settings.language, 'Reset all widget settings to defaults')}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#9CA3B0] hover:text-white hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952]"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>{t(settings.language, 'Reset')}</span>
         </button>
+      </div>
+
+      {confirmingReset && (
+        <div
+          role="alertdialog"
+          aria-labelledby="reset-confirm-title"
+          aria-describedby="reset-confirm-text"
+          onKeyDown={(event) => { if (event.key === 'Escape') setConfirmingReset(false); }}
+          className="space-y-3 rounded-xl border border-[#E5A952]/40 bg-[#E5A952]/[0.07] p-4"
+        >
+          <div className="space-y-1">
+            <p id="reset-confirm-title" className="text-xs font-semibold text-[#F3F4F6]">{t(settings.language, 'Reset all settings?')}</p>
+            <p id="reset-confirm-text" className="text-[11px] text-[#9CA3B0]">{t(settings.language, 'Everything returns to defaults, and your cover, vinyl and background images are deleted from the app.')}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setConfirmingReset(false)}
+              className="px-3 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] text-xs font-medium text-[#D6DAE2] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952]"
+            >
+              {t(settings.language, 'Cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setConfirmingReset(false); onResetSettings(); }}
+              className="px-3 py-2 rounded-lg bg-[#E5A952] hover:bg-[#EDB96C] text-xs font-semibold text-[#111318] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              {t(settings.language, 'Reset')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-2">
+        <label htmlFor="settings-language" className="text-xs font-medium text-[#D6DAE2]">{t(settings.language, 'Language')}</label>
+        <select id="settings-language" value={settings.language} onChange={(event) => onUpdateSettings({ language: event.target.value as WidgetSettings['language'] })} className="w-full rounded-lg border border-white/[0.08] bg-[#0B0C10] px-3 py-2 text-xs text-[#D6DAE2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952]">
+          <option value="en">{t(settings.language, 'English')}</option><option value="ru">{t(settings.language, 'Russian')}</option>
+        </select>
       </div>
 
       <div className="space-y-3 pt-2 border-t border-white/[0.06]">
@@ -328,7 +371,7 @@ export function SettingsPanel({
           </div>
         )}
 
-        {(settings.backgroundMode === 'image' || settings.customBackgroundId) && (
+        {settings.backgroundMode === 'image' && (
           <div className="space-y-2">
             <div className="flex gap-2">
               <button
@@ -369,34 +412,23 @@ export function SettingsPanel({
               />
             )}
             <p className="text-[11px] text-[#7C8391]">{t(settings.language, 'PNG, JPG or WebP · up to 100 MB; GIF · up to 20 MB')}</p>
-            {settings.backgroundMode === 'image' && (
-              <>
-                <label htmlFor="widget-background-dim" className="flex items-center justify-between text-xs font-medium text-[#D6DAE2]">
-                  <span>{t(settings.language, 'Image Darkening')}</span>
-                  <span className="font-mono tabular-nums text-[#E5A952]">{settings.backgroundImageDim}%</span>
-                </label>
-                <input
-                  id="widget-background-dim"
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={settings.backgroundImageDim}
-                  onChange={(event) => onUpdateSettings({ backgroundImageDim: Number(event.target.value) })}
-                  className="w-full np-slider"
-                />
-              </>
-            )}
-            {backgroundError && <p role="alert" className="text-[11px] text-red-300">{t(settings.language, backgroundError)}</p>}
+            <label htmlFor="widget-background-dim" className="flex items-center justify-between text-xs font-medium text-[#D6DAE2]">
+              <span>{t(settings.language, 'Image Darkening')}</span>
+              <span className="font-mono tabular-nums text-[#E5A952]">{settings.backgroundImageDim}%</span>
+            </label>
+            <input
+              id="widget-background-dim"
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={settings.backgroundImageDim}
+              onChange={(event) => onUpdateSettings({ backgroundImageDim: Number(event.target.value) })}
+              className="w-full np-slider"
+            />
           </div>
         )}
-      </div>
-
-      <div className="space-y-2 pt-2 border-t border-white/[0.06]">
-        <label htmlFor="settings-language" className="text-xs font-medium text-[#D6DAE2]">{t(settings.language, 'Language')}</label>
-        <select id="settings-language" value={settings.language} onChange={(event) => onUpdateSettings({ language: event.target.value as WidgetSettings['language'] })} className="w-full rounded-lg border border-white/[0.08] bg-[#0B0C10] px-3 py-2 text-xs text-[#D6DAE2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952]">
-          <option value="en">{t(settings.language, 'English')}</option><option value="ru">{t(settings.language, 'Russian')}</option>
-        </select>
+        {backgroundError && <p role="alert" className="text-[11px] text-red-300">{t(settings.language, backgroundError)}</p>}
       </div>
 
       {/* Application Mode */}
@@ -528,6 +560,9 @@ export function SettingsPanel({
             {VINYL_COLOR_OPTIONS.find((c) => c.id === settings.vinylColor)?.label}
           </span>
         </div>
+        <p className={`text-[11px] ${settings.vinylTextureMode === 'custom' ? 'text-[#D4A45B]' : 'text-[#7C8391]'}`}>
+          {t(settings.language, 'Works only when Vinyl Texture is set to Default Vinyl.')}
+        </p>
 
         <div className="grid grid-cols-3 gap-2">
           {VINYL_COLOR_OPTIONS.map((option) => {

@@ -1,5 +1,7 @@
 mod music;
 #[cfg(windows)]
+mod occlusion;
+#[cfg(windows)]
 mod progress;
 #[cfg(windows)]
 mod smtc;
