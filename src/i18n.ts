@@ -100,6 +100,8 @@ const ru: Record<string, string> = {
   'Switch tracks to test source metadata, artwork transitions, and notification triggers.': 'Переключайте треки, чтобы проверить источники, обложки и уведомления.',
   Previous: 'Предыдущий', Pause: 'Пауза', Play: 'Воспроизвести', 'Next Track': 'Следующий трек',
   Playing: 'Воспроизводится', Paused: 'Приостановлено', cover: 'обложка',
+  'Launch at Startup': 'Запускать вместе с Windows', 'Start the widget when you sign in to Windows': 'Виджет откроется сам после входа в систему',
+  'Could not change launch at startup.': 'Не удалось изменить автозапуск.',
   'Always on Top': 'Поверх других окон', 'Click-through': 'Пропускать клики',
   'Keep the widget above other windows': 'Закрепить виджет поверх обычных окон',
   'Let mouse clicks pass through the widget': 'Передавать клики окнам под виджетом',

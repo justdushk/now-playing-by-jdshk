@@ -1,3 +1,6 @@
+#[cfg(windows)]
+mod autostart;
+mod migration;
 mod music;
 #[cfg(windows)]
 mod occlusion;
@@ -5,6 +8,7 @@ mod occlusion;
 mod progress;
 #[cfg(windows)]
 mod smtc;
+mod placement;
 mod tray;
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -22,7 +26,12 @@ pub fn run() {
     let setup_shortcut = emergency_shortcut.clone();
     let exit_shortcut = emergency_shortcut.clone();
 
+    let context = tauri::generate_context!();
+    migration::run(&context.config().identifier);
+
     let app = tauri::Builder::default()
+    // Must be the first plugin: a second copy only brings the running widget forward.
+    .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_widget(app)))
     .manage(tray::TrayMenuState::default())
     .manage(music::MusicSourceManager::default())
     .manage(smtc_service())
@@ -52,7 +61,9 @@ pub fn run() {
       apply_widget_window_options,
       get_click_through_status,
       get_music_snapshot,
-      music_source_command
+      music_source_command,
+      get_autostart,
+      set_autostart
     ])
     .on_window_event(|window, event| {
       if window.label() == "main" {
@@ -64,6 +75,8 @@ pub fn run() {
           if let Err(error) = tray::refresh_visibility_menu(window.app_handle()) {
             log::error!("Could not update the widget visibility menu item: {error}");
           }
+        } else if let tauri::WindowEvent::Moved(position) = event {
+          placement::moved(window.app_handle(), *position);
         } else if matches!(event, tauri::WindowEvent::Focused(true)) {
           if let Err(error) = tray::refresh_visibility_menu(window.app_handle()) {
             log::error!("Could not update the widget visibility menu item: {error}");
@@ -86,14 +99,19 @@ pub fn run() {
             .build(),
         )?;
       }
+      if let Some(widget) = app.get_webview_window("main") {
+        placement::initialize(&widget);
+        widget.show()?;
+      }
       music::initialize(app.handle());
       Ok(())
     })
-    .build(tauri::generate_context!())
+    .build(context)
     .expect("error while building tauri application");
 
     app.run(move |app_handle, event| {
         if let tauri::RunEvent::Exit = event {
+            placement::save_now(app_handle);
             if let Err(error) = app_handle
                 .global_shortcut()
                 .unregister(exit_shortcut.clone())
@@ -146,6 +164,29 @@ async fn music_source_command(
     {
         let _ = (app, command, position_seconds);
         Err("Windows SMTC is only available on Windows".into())
+    }
+}
+
+#[tauri::command]
+fn get_autostart() -> bool {
+    #[cfg(windows)]
+    return autostart::is_enabled();
+    #[cfg(not(windows))]
+    false
+}
+
+/// Returns the state actually in effect.
+#[tauri::command]
+fn set_autostart(enabled: bool) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        autostart::set_enabled(enabled)?;
+        Ok(autostart::is_enabled())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = enabled;
+        Err("Launch at startup is only available on Windows".into())
     }
 }
 

@@ -29,6 +29,10 @@ interface SettingsPanelProps {
   backgroundBusy?: boolean;
   backgroundError?: string | null;
   clickThroughAvailable?: boolean;
+  /** Omitted where launching at startup is not possible, such as the browser preview. */
+  launchAtStartup?: boolean;
+  onLaunchAtStartupChange?: (enabled: boolean) => void;
+  launchAtStartupError?: string | null;
 }
 
 const SPEED_PRESETS = [
@@ -57,6 +61,9 @@ export function SettingsPanel({
   backgroundBusy = false,
   backgroundError = null,
   clickThroughAvailable = true,
+  launchAtStartup,
+  onLaunchAtStartupChange,
+  launchAtStartupError = null,
 }: SettingsPanelProps) {
   const [confirmingReset, setConfirmingReset] = useState(false);
 
@@ -760,6 +767,25 @@ export function SettingsPanel({
             {t(settings.language, 'Emergency shortcut Ctrl+Alt+Shift+I could not be registered. Click-through is unavailable.')}
           </p>
         )}
+
+        {launchAtStartup !== undefined && (
+          <label className="flex items-center justify-between gap-3 cursor-pointer py-1">
+            <div>
+              <span className="block text-xs font-medium text-[#D6DAE2]">{t(settings.language, 'Launch at Startup')}</span>
+              <span className="block text-[11px] text-[#7C8391]">{t(settings.language, 'Start the widget when you sign in to Windows')}</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={launchAtStartup}
+              onClick={() => onLaunchAtStartupChange?.(!launchAtStartup)}
+              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952] ${launchAtStartup ? 'bg-[#E5A952]' : 'bg-white/[0.14]'}`}
+            >
+              <span className={`inline-block h-3.5 w-3.5 rounded-full bg-[#111318] transition-transform ${launchAtStartup ? 'translate-x-4.5' : 'translate-x-1'}`} />
+            </button>
+          </label>
+        )}
+        {launchAtStartupError && <p role="alert" className="text-[11px] text-red-300">{t(settings.language, launchAtStartupError)}</p>}
       </div>
     </aside>
   );

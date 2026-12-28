@@ -1,7 +1,7 @@
 [package]
-name = "app"
+name = "now-playing"
 version = "0.1.0"
-description = "A Tauri App"
+description = "Now Playing"
 authors = ["you"]
 license = ""
 repository = ""
@@ -26,6 +26,7 @@ tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+tauri-plugin-single-instance = "2"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", features = [
@@ -39,3 +40,4 @@ windows = { version = "0.62.2", features = [
   "Win32_System_Com",
   "Win32_UI_WindowsAndMessaging",
 ] }
+windows-registry = "0.101.0"

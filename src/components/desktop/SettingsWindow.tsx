@@ -21,6 +21,8 @@ export function SettingsWindow() {
   const [settings, setSettings] = useState<WidgetSettings>(DEFAULT_WIDGET_SETTINGS);
   const [isConnected, setIsConnected] = useState(false);
   const [clickThroughAvailable, setClickThroughAvailable] = useState<boolean | null>(null);
+  const [launchAtStartup, setLaunchAtStartup] = useState<boolean | undefined>(undefined);
+  const [launchAtStartupError, setLaunchAtStartupError] = useState<string | null>(null);
   const settingsRef = useRef(settings);
   const latestSequenceRef = useRef(-1);
   const latestRevisionRef = useRef(-1);
@@ -116,6 +118,28 @@ export function SettingsWindow() {
       if (retryTimer !== undefined) window.clearInterval(retryTimer);
     };
   }, []);
+
+  useEffect(() => {
+    // Re-read on focus: the entry can also be switched off in Task Manager.
+    const refresh = () => {
+      void invoke<boolean>('get_autostart').then(setLaunchAtStartup).catch((error: unknown) => {
+        console.error('Failed to read the launch at startup state:', error);
+      });
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, []);
+
+  const changeLaunchAtStartup = async (enabled: boolean) => {
+    setLaunchAtStartupError(null);
+    try {
+      setLaunchAtStartup(await invoke<boolean>('set_autostart', { enabled }));
+    } catch (error) {
+      console.error('Failed to change launch at startup:', error);
+      setLaunchAtStartupError('Could not change launch at startup.');
+    }
+  };
 
   const applyPatch = (patch: Partial<WidgetSettings>) => {
     const nextSettings = { ...settingsRef.current, ...patch };
@@ -292,6 +316,7 @@ export function SettingsWindow() {
     setBackgroundError(null);
     try {
       await applyPatchAndWait(DEFAULT_WIDGET_SETTINGS);
+      if (launchAtStartup) await changeLaunchAtStartup(false);
       const deletions = await Promise.allSettled([
         ...(previousCoverId ? [deleteCustomCover(previousCoverId)] : []),
         ...(previousVinylId ? [deleteCustomImage(previousVinylId)] : []),
@@ -331,6 +356,9 @@ export function SettingsWindow() {
           backgroundBusy={backgroundBusy}
           backgroundError={backgroundError}
           clickThroughAvailable={clickThroughAvailable}
+          launchAtStartup={launchAtStartup}
+          onLaunchAtStartupChange={(enabled) => { void changeLaunchAtStartup(enabled); }}
+          launchAtStartupError={launchAtStartupError}
         />
       ) : (
         <p role="status" className="text-sm text-[#88909E]">

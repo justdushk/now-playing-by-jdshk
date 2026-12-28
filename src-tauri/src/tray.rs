@@ -210,13 +210,24 @@ fn toggle_widget_visibility(app: &AppHandle) {
         if let Err(error) = window.hide() {
             log::error!("Could not hide the widget window: {error}");
         }
+        if let Err(error) = refresh_visibility_menu(app) {
+            log::error!("Could not update the widget visibility menu item: {error}");
+        }
     } else {
-        if let Err(error) = window.show() {
-            log::error!("Could not show the widget window: {error}");
-        }
-        if let Err(error) = window.set_focus() {
-            log::error!("Could not focus the widget window: {error}");
-        }
+        show_widget(app);
+    }
+}
+
+/// Shows the widget in front of other windows.
+pub fn show_widget(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if let Err(error) = window.show() {
+        log::error!("Could not show the widget window: {error}");
+    }
+    if let Err(error) = window.set_focus() {
+        log::error!("Could not focus the widget window: {error}");
     }
     if let Err(error) = refresh_visibility_menu(app) {
         log::error!("Could not update the widget visibility menu item: {error}");
