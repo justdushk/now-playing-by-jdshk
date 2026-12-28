@@ -2,12 +2,14 @@ import { useEffect, useState, type MouseEvent } from 'react';
 import { Disc3, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import {
   SOURCE_LABELS,
+  type MusicCommandCapabilities,
   type Track,
   type WidgetSettings,
-  type WidgetSizePreset,
 } from '../../types/music';
 import { formatDuration } from '../../services/musicSourceManager';
+import { getWidgetLayout } from '../../utils/widgetLayout';
 import { VinylDisc } from './VinylDisc';
+import { t } from '../../i18n';
 
 interface NowPlayingWidgetProps {
   track: Track;
@@ -17,71 +19,16 @@ interface NowPlayingWidgetProps {
   onNextTrack: () => void;
   onPrevTrack: () => void;
   onSeek: (positionSeconds: number) => void;
+  artworkUrl?: string;
+  onCustomArtworkError?: () => void;
+  vinylTextureUrl?: string;
+  onCustomVinylTextureError?: () => void;
+  backgroundImageUrl?: string;
+  onCustomBackgroundError?: () => void;
+  capabilities?: MusicCommandCapabilities;
+  hasMedia?: boolean;
+  clickThroughActive?: boolean;
 }
-
-interface HorizontalSizeMetrics {
-  coverPx: number;
-  vinylPx: number;
-  vinylProtrudePx: number;
-  columnGapPx: number;
-  infoWidthPx: number;
-  cardPaddingPx: number;
-  titleClass: string;
-  subtitleClass: string;
-  timeClass: string;
-  playButtonClass: string;
-  playIconClass: string;
-  skipButtonClass: string;
-  skipIconClass: string;
-}
-
-const SIZE_DIMENSIONS: Record<WidgetSizePreset, HorizontalSizeMetrics> = {
-  compact: {
-    coverPx: 116,
-    vinylPx: 108,
-    vinylProtrudePx: 62,
-    columnGapPx: 16,
-    infoWidthPx: 204,
-    cardPaddingPx: 16,
-    titleClass: 'text-[13.5px] leading-tight',
-    subtitleClass: 'text-[11.5px] leading-tight',
-    timeClass: 'text-[10px]',
-    playButtonClass: 'w-7 h-7',
-    playIconClass: 'w-3 h-3',
-    skipButtonClass: 'p-1.5',
-    skipIconClass: 'w-3 h-3',
-  },
-  standard: {
-    coverPx: 140,
-    vinylPx: 130,
-    vinylProtrudePx: 75,
-    columnGapPx: 20,
-    infoWidthPx: 236,
-    cardPaddingPx: 20,
-    titleClass: 'text-[15px] leading-snug',
-    subtitleClass: 'text-[12.5px] leading-snug',
-    timeClass: 'text-[11px]',
-    playButtonClass: 'w-8 h-8',
-    playIconClass: 'w-3.5 h-3.5',
-    skipButtonClass: 'p-1.5',
-    skipIconClass: 'w-3.5 h-3.5',
-  },
-  large: {
-    coverPx: 164,
-    vinylPx: 152,
-    vinylProtrudePx: 88,
-    columnGapPx: 24,
-    infoWidthPx: 268,
-    cardPaddingPx: 22,
-    titleClass: 'text-[16.5px] leading-snug',
-    subtitleClass: 'text-[13.5px] leading-snug',
-    timeClass: 'text-[11.5px]',
-    playButtonClass: 'w-9 h-9',
-    playIconClass: 'w-4 h-4',
-    skipButtonClass: 'p-2',
-    skipIconClass: 'w-4 h-4',
-  },
-};
 
 export function NowPlayingWidget({
   track,
@@ -91,39 +38,62 @@ export function NowPlayingWidget({
   onNextTrack,
   onPrevTrack,
   onSeek,
+  artworkUrl,
+  onCustomArtworkError,
+  vinylTextureUrl,
+  onCustomVinylTextureError,
+  backgroundImageUrl,
+  onCustomBackgroundError,
+  capabilities,
+  hasMedia = true,
+  clickThroughActive = false,
 }: NowPlayingWidgetProps) {
   const [artworkFailed, setArtworkFailed] = useState(false);
+  const displayArtworkUrl = settings.coverMode === 'custom' && artworkUrl
+    ? artworkUrl
+    : track.artworkUrl;
 
   useEffect(() => {
     setArtworkFailed(false);
-  }, [track.artworkUrl]);
+  }, [displayArtworkUrl]);
 
-  const dims = SIZE_DIMENSIONS[settings.widgetSize];
-  const stageWidthPx = dims.coverPx + dims.vinylProtrudePx;
-  const cardWidthPx =
-    dims.cardPaddingPx * 2 + stageWidthPx + dims.columnGapPx + dims.infoWidthPx;
+  const { dims, protrusionPx, stageWidthPx, cardWidthPx } = getWidgetLayout(
+    settings.widgetSize,
+    settings.vinylProtrusion,
+  );
   const isPlaying = track.playbackState === 'playing';
+  const durationSeconds = track.durationSeconds ?? 0;
+  const canSeek = capabilities?.seek ?? true;
+  const canPlayPause = isPlaying ? (capabilities?.pause ?? true) : (capabilities?.play ?? true);
   const isVinylLeft = settings.vinylPosition === 'left';
+  const dragRegionAttribute = clickThroughActive ? undefined : '';
+  const backgroundDirections = {
+    'left-to-right': '90deg',
+    'top-to-bottom': '180deg',
+    diagonal: '135deg',
+  } as const;
 
   const progressPct =
-    track.durationSeconds > 0
-      ? Math.min(100, Math.max(0, (track.positionSeconds / track.durationSeconds) * 100))
+    durationSeconds > 0
+      ? Math.min(100, Math.max(0, (track.positionSeconds / durationSeconds) * 100))
       : 0;
 
   const handleProgressClick = (event: MouseEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0) return;
+    if (!canSeek || durationSeconds <= 0 || rect.width <= 0) return;
     const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-    onSeek(Math.round(ratio * track.durationSeconds));
+    onSeek(Math.round(ratio * durationSeconds));
   };
 
-  const coverTranslateX = isVinylLeft ? dims.vinylProtrudePx : 0;
+  const coverTranslateX = isVinylLeft ? protrusionPx : 0;
   const vinylTranslateX = isVinylLeft ? 0 : stageWidthPx - dims.vinylPx;
 
   return (
     <aside
-      aria-label="Now Playing desktop widget"
+      aria-label={t(settings.language, 'Now Playing desktop widget')}
       aria-hidden={!isVisible}
+      data-tauri-drag-region={dragRegionAttribute}
+      style={{ zoom: settings.widgetScale }}
       className={`motion-safe-only transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] max-w-full ${
         isVisible
           ? 'opacity-100 translate-y-0 scale-100'
@@ -132,16 +102,56 @@ export function NowPlayingWidget({
     >
       {/* Horizontal dark desktop widget surface */}
       <div
-        className="relative rounded-2xl bg-[#14161B]/92 backdrop-blur-xl border border-white/[0.08] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.78)] select-none flex items-center max-w-full"
+        className={`relative ${settings.backgroundMode === 'default' ? '' : 'isolate'} rounded-2xl bg-[#14161B]/92 backdrop-blur-xl border border-white/[0.08] select-none flex items-center max-w-full`}
+        data-tauri-drag-region={dragRegionAttribute}
         style={{
           width: `${cardWidthPx}px`,
           padding: `${dims.cardPaddingPx}px`,
           gap: `${dims.columnGapPx}px`,
         }}
       >
+        {settings.backgroundMode !== 'default' && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute z-0 overflow-hidden"
+            style={{ inset: '1px', borderRadius: '15px' }}
+          >
+            {settings.backgroundMode === 'solid' && (
+              <div
+                className="absolute inset-0"
+                style={{ backgroundColor: withOpacity(settings.backgroundColor, settings.backgroundOpacity) }}
+              />
+            )}
+            {settings.backgroundMode === 'gradient' && (
+              <div
+                className="absolute inset-0"
+                style={{
+                  backgroundImage: `linear-gradient(${backgroundDirections[settings.backgroundGradientDirection]}, ${withOpacity(settings.backgroundGradientFrom, settings.backgroundOpacity)}, ${withOpacity(settings.backgroundGradientTo, settings.backgroundOpacity)})`,
+                }}
+              />
+            )}
+            {settings.backgroundMode === 'image' && backgroundImageUrl && (
+              <>
+                <img
+                  src={backgroundImageUrl}
+                  alt=""
+                  onError={onCustomBackgroundError}
+                  className="absolute inset-0 h-full w-full object-cover"
+                  draggable={false}
+                />
+                <div
+                  className="absolute inset-0 bg-black"
+                  style={{ opacity: settings.backgroundImageDim / 100 }}
+                />
+              </>
+            )}
+          </div>
+        )}
+
         {/* LEFT SECTION: Square Album Cover + Protruding Spinning Vinyl Behind It */}
         <div
-          className="relative shrink-0"
+          className={`relative shrink-0 ${settings.backgroundMode === 'default' ? '' : 'z-10'}`}
+          data-tauri-drag-region={dragRegionAttribute}
           style={{
             width: `${stageWidthPx}px`,
             height: `${dims.coverPx}px`,
@@ -149,7 +159,8 @@ export function NowPlayingWidget({
         >
           {/* Partially visible spinning vinyl record positioned behind album cover */}
           <div
-            className="absolute left-0 top-1/2 z-0 motion-safe-only transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+            className="absolute left-0 top-1/2 z-0 pointer-events-none motion-safe-only transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+            data-tauri-drag-region={dragRegionAttribute}
             style={{
               transform: `translate3d(${vinylTranslateX}px, -50%, 0)`,
             }}
@@ -160,14 +171,18 @@ export function NowPlayingWidget({
               rotationSpeed={settings.rotationSpeed}
               vinylColor={settings.vinylColor}
               labelAccentHex={track.labelAccentHex}
-              artworkUrl={track.artworkUrl}
+              artworkUrl={displayArtworkUrl}
               albumTitle={track.album}
+              textureMode={settings.vinylTextureMode}
+              customTextureUrl={vinylTextureUrl}
+              onCustomTextureError={onCustomVinylTextureError}
             />
           </div>
 
           {/* Foreground square album cover casting a directional shadow onto the vinyl */}
           <div
             className="absolute left-0 top-0 z-10 rounded-xl overflow-hidden bg-[#1D2027] ring-1 ring-white/10 motion-safe-only transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+            data-tauri-drag-region={dragRegionAttribute}
             style={{
               width: `${dims.coverPx}px`,
               height: `${dims.coverPx}px`,
@@ -179,12 +194,16 @@ export function NowPlayingWidget({
           >
             {!artworkFailed ? (
               <img
-                src={track.artworkUrl}
+                src={displayArtworkUrl}
                 alt={`${track.album} album artwork`}
                 referrerPolicy="no-referrer"
-                onError={() => setArtworkFailed(true)}
+                onError={() => {
+                  setArtworkFailed(true);
+                  if (settings.coverMode === 'custom') onCustomArtworkError?.();
+                }}
                 className="w-full h-full object-cover scale-[1.06]"
                 draggable={false}
+                data-tauri-drag-region={dragRegionAttribute}
               />
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#232630] to-[#15171D] p-3 text-center">
@@ -202,53 +221,58 @@ export function NowPlayingWidget({
 
         {/* RIGHT SECTION: Track Metadata, Progress & Playback Controls */}
         <div
-          className={`flex-1 min-w-0 flex flex-col ${
+          className={`flex-1 min-w-0 flex flex-col ${settings.backgroundMode === 'default' ? '' : 'relative z-10'} ${
             settings.showInlineControls ? 'justify-between' : 'justify-center gap-3.5'
           }`}
+          data-tauri-drag-region={dragRegionAttribute}
           style={{
             minHeight: `${dims.coverPx}px`,
           }}
         >
           {/* Track Title + Artist & Source */}
-          <div className="space-y-1 min-w-0">
+          <div className="space-y-1 min-w-0" data-tauri-drag-region={dragRegionAttribute}>
             <h2
-              className={`font-semibold tracking-[-0.01em] text-[#F3F4F6] truncate ${dims.titleClass}`}
+              className={`np-readable-text font-semibold tracking-[-0.01em] text-[#F3F4F6] truncate ${dims.titleClass}`}
               title={track.title}
+              data-tauri-drag-region={dragRegionAttribute}
             >
               {track.title}
             </h2>
 
             <div
               className={`flex items-center gap-1.5 text-[#9CA3B0] min-w-0 ${dims.subtitleClass}`}
+              data-tauri-drag-region={dragRegionAttribute}
             >
-              <span className="truncate">{track.artist}</span>
-              <span aria-hidden="true" className="text-[#565C68] shrink-0">
-                ·
-              </span>
-              <span className="text-[#78808E] whitespace-nowrap shrink-0">
-                {SOURCE_LABELS[track.source]}
-              </span>
+              {hasMedia && <>
+                <span className="np-readable-text truncate" data-tauri-drag-region={dragRegionAttribute}>{track.artist}</span>
+                <span aria-hidden="true" className="text-[#565C68] shrink-0" data-tauri-drag-region={dragRegionAttribute}>·</span>
+                <span className="np-readable-text text-[#78808E] whitespace-nowrap shrink-0" data-tauri-drag-region={dragRegionAttribute}>
+                  {t(settings.language, track.sourceName || SOURCE_LABELS[track.source])}
+                </span>
+              </>}
             </div>
           </div>
 
           {/* Interactive Progress Bar + Tabular Timestamps */}
-          <div className="space-y-1">
+          <div className="space-y-1" data-tauri-drag-region={dragRegionAttribute}>
             <div
               role="slider"
-              tabIndex={0}
-              aria-label="Track playback position"
+              aria-label={t(settings.language, 'Track playback position')}
               aria-valuemin={0}
-              aria-valuemax={track.durationSeconds}
+              aria-valuemax={durationSeconds}
               aria-valuenow={Math.round(track.positionSeconds)}
+              aria-disabled={!canSeek || durationSeconds <= 0}
+              tabIndex={canSeek && durationSeconds > 0 ? 0 : -1}
               onClick={handleProgressClick}
               onKeyDown={(e) => {
+                if (!canSeek || durationSeconds <= 0) return;
                 if (e.key === 'ArrowRight') {
-                  onSeek(Math.min(track.durationSeconds, track.positionSeconds + 5));
+                  onSeek(Math.min(durationSeconds, track.positionSeconds + 5));
                 } else if (e.key === 'ArrowLeft') {
                   onSeek(Math.max(0, track.positionSeconds - 5));
                 }
               }}
-              className="group relative h-3 flex items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952]/70 rounded"
+              className={`group relative h-3 flex items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952]/70 ${canSeek && durationSeconds > 0 ? 'cursor-pointer' : 'cursor-default opacity-70'}`}
             >
               <div className="w-full h-[3px] rounded-full bg-white/[0.10] overflow-hidden">
                 <div
@@ -263,10 +287,11 @@ export function NowPlayingWidget({
             </div>
 
             <div
-              className={`flex items-center justify-between font-mono tabular-nums text-[#7C8391] ${dims.timeClass}`}
+              className={`np-readable-text flex items-center justify-between font-mono tabular-nums text-[#7C8391] ${dims.timeClass}`}
+              data-tauri-drag-region={dragRegionAttribute}
             >
-              <span>{formatDuration(track.positionSeconds)}</span>
-              <span>{formatDuration(track.durationSeconds)}</span>
+              <span data-tauri-drag-region={dragRegionAttribute}>{formatDuration(track.positionSeconds)}</span>
+              <span data-tauri-drag-region={dragRegionAttribute}>{formatDuration(track.durationSeconds)}</span>
             </div>
           </div>
 
@@ -276,8 +301,9 @@ export function NowPlayingWidget({
               <button
                 type="button"
                 onClick={onPrevTrack}
-                aria-label="Previous track"
-                className={`rounded-lg text-[#9CA3B0] hover:text-white hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952]/70 ${dims.skipButtonClass}`}
+                disabled={!hasMedia || !(capabilities?.previous ?? true)}
+                aria-label={t(settings.language, 'Previous track')}
+                className={`inline-flex items-center justify-center rounded-full bg-white/[0.08] text-[#C7CBD4] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] hover:bg-white/[0.16] hover:text-white active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952]/70 disabled:opacity-35 disabled:pointer-events-none ${dims.skipButtonClass}`}
               >
                 <SkipBack className={dims.skipIconClass} />
               </button>
@@ -285,8 +311,9 @@ export function NowPlayingWidget({
               <button
                 type="button"
                 onClick={onTogglePlayPause}
-                aria-label={isPlaying ? 'Pause playback' : 'Play playback'}
-                className={`rounded-full bg-[#ECEEF2] text-[#111318] hover:bg-white flex items-center justify-center transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952] ${dims.playButtonClass}`}
+                disabled={!hasMedia || !canPlayPause}
+                aria-label={t(settings.language, isPlaying ? 'Pause playback' : 'Play playback')}
+                className={`rounded-full bg-[#ECEEF2] text-[#111318] hover:bg-white flex items-center justify-center transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952] disabled:opacity-35 disabled:pointer-events-none ${dims.playButtonClass}`}
               >
                 {isPlaying ? (
                   <Pause className={`${dims.playIconClass} fill-current`} />
@@ -298,8 +325,9 @@ export function NowPlayingWidget({
               <button
                 type="button"
                 onClick={onNextTrack}
-                aria-label="Next track"
-                className={`rounded-lg text-[#9CA3B0] hover:text-white hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952]/70 ${dims.skipButtonClass}`}
+                disabled={!hasMedia || !(capabilities?.next ?? true)}
+                aria-label={t(settings.language, 'Next track')}
+                className={`inline-flex items-center justify-center rounded-full bg-white/[0.08] text-[#C7CBD4] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] hover:bg-white/[0.16] hover:text-white active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5A952]/70 disabled:opacity-35 disabled:pointer-events-none ${dims.skipButtonClass}`}
               >
                 <SkipForward className={dims.skipIconClass} />
               </button>
@@ -309,4 +337,12 @@ export function NowPlayingWidget({
       </div>
     </aside>
   );
+}
+
+function withOpacity(hexColor: string, opacity: number): string {
+  const color = Number.parseInt(hexColor.slice(1), 16);
+  const red = (color >> 16) & 255;
+  const green = (color >> 8) & 255;
+  const blue = color & 255;
+  return `rgba(${red}, ${green}, ${blue}, ${opacity / 100})`;
 }

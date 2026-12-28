@@ -10,6 +10,9 @@ interface VinylDiscProps {
   labelAccentHex: string;
   artworkUrl: string;
   albumTitle: string;
+  textureMode?: 'default' | 'custom';
+  customTextureUrl?: string;
+  onCustomTextureError?: () => void;
 }
 
 export function VinylDisc({
@@ -20,6 +23,9 @@ export function VinylDisc({
   labelAccentHex,
   artworkUrl,
   albumTitle,
+  textureMode = 'default',
+  customTextureUrl,
+  onCustomTextureError,
 }: VinylDiscProps) {
   const [labelImgFailed, setLabelImgFailed] = useState(false);
 
@@ -32,6 +38,7 @@ export function VinylDisc({
     VINYL_COLOR_OPTIONS[0];
 
   const isLightWax = vinylColor === 'bone-ivory';
+  const isCustomTexture = textureMode === 'custom' && Boolean(customTextureUrl);
   const labelSize = Math.round(sizePx * 0.35);
   const spindleSize = Math.max(10, Math.round(sizePx * 0.068));
   const holeRadiusPx = spindleSize / 2;
@@ -70,9 +77,9 @@ export function VinylDisc({
           animationPlayState: isPlaying ? 'running' : 'paused',
           transformOrigin: 'center center',
           ...maskStyles,
-          backgroundColor: palette.baseHex,
-          boxShadow: `inset 0 0 0 1.5px ${palette.rimHex}`,
-          backgroundImage: `
+          backgroundColor: isCustomTexture ? 'transparent' : palette.baseHex,
+          boxShadow: isCustomTexture ? 'none' : `inset 0 0 0 1.5px ${palette.rimHex}`,
+          backgroundImage: isCustomTexture ? 'none' : `
             radial-gradient(circle at center,
               transparent 0%,
               transparent 18%,
@@ -97,9 +104,20 @@ export function VinylDisc({
           `,
         }}
       >
+        {isCustomTexture && customTextureUrl && (
+          <img
+            src={customTextureUrl}
+            alt=""
+            aria-hidden="true"
+            onError={onCustomTextureError}
+            className="absolute inset-0 h-full w-full rounded-full object-cover"
+            draggable={false}
+          />
+        )}
+
         {/* Asymmetric tonal bands rotating with the disc so groove motion is visibly tactile */}
         <div
-          className="absolute inset-0 rounded-full pointer-events-none"
+          className={`absolute inset-0 rounded-full pointer-events-none ${isCustomTexture ? 'hidden' : ''}`}
           style={{
             background: isLightWax
               ? 'conic-gradient(from 15deg, rgba(0,0,0,0.08) 0deg, transparent 55deg, rgba(0,0,0,0.05) 170deg, transparent 245deg, rgba(0,0,0,0.08) 360deg)'
@@ -109,7 +127,7 @@ export function VinylDisc({
 
         {/* Lead-in outer lip */}
         <div
-          className="absolute inset-[2.5%] rounded-full pointer-events-none"
+          className={`absolute inset-[2.5%] rounded-full pointer-events-none ${isCustomTexture ? 'hidden' : ''}`}
           style={{
             border: `1px solid ${isLightWax ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.09)'}`,
           }}
@@ -117,7 +135,7 @@ export function VinylDisc({
 
         {/* Run-out inner groove divider */}
         <div
-          className="absolute inset-[29%] rounded-full pointer-events-none"
+          className={`absolute inset-[29%] rounded-full pointer-events-none ${isCustomTexture ? 'hidden' : ''}`}
           style={{
             border: `1px solid ${isLightWax ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.12)'}`,
           }}
@@ -125,7 +143,7 @@ export function VinylDisc({
 
         {/* Central circular album artwork label (rotates with the vinyl disc, masked at center) */}
         <div
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden bg-[#191B20]"
+          className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden bg-[#191B20] ${isCustomTexture ? 'hidden' : ''}`}
           style={{
             width: `${labelSize}px`,
             height: `${labelSize}px`,
@@ -185,7 +203,7 @@ export function VinylDisc({
       <div
         className="absolute inset-0 rounded-full pointer-events-none"
         style={{
-          opacity: palette.sheenOpacity,
+          opacity: isCustomTexture ? 0.22 : palette.sheenOpacity,
           background:
             'conic-gradient(from -35deg at 50% 50%, rgba(255,255,255,0.34) 0deg, rgba(255,255,255,0.03) 38deg, transparent 78deg, transparent 142deg, rgba(255,255,255,0.22) 182deg, rgba(255,255,255,0.02) 225deg, transparent 275deg, rgba(255,255,255,0.34) 360deg)',
           maskImage:

@@ -12,15 +12,29 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "Now Playing",
-        "width": 800,
-        "height": 600,
-        "resizable": true,
-        "fullscreen": false
+        "width": 530,
+        "height": 200,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "fullscreen": false,
+        "skipTaskbar": true
       }
     ],
     "security": {
-      "csp": null
+      "csp": "img-src 'self' asset: http://asset.localhost blob: data:",
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPLOCALDATA/covers/**",
+          "$APPLOCALDATA/media-cache/**"
+        ]
+      }
     }
   },
   "bundle": {

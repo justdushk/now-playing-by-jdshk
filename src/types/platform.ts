@@ -1,4 +1,4 @@
-import type { MusicSourceId, PlaybackState, Track } from './music';
+import type { MusicCommandCapabilities, MusicSnapshot, MusicSourceId, PlaybackState, Track } from './music';
 
 /**
  * Provider-independent music adapter contract.
@@ -10,9 +10,15 @@ export interface MusicProviderAdapter {
   readonly sourceId: MusicSourceId;
   readonly displayName: string;
   readonly transportType: 'mock-prototype' | 'windows-smtc' | 'browser-extension-ws';
-  subscribe(listener: (track: Track | null) => void): () => void;
+  subscribe(listener: (snapshot: MusicSnapshot) => void): Promise<() => void> | (() => void);
+  getSnapshot(): Promise<MusicSnapshot>;
   sendCommand(command: 'play' | 'pause' | 'next' | 'previous'): Promise<void>;
   seekTo(positionSeconds: number): Promise<void>;
+}
+
+export interface MusicSourceAdapter extends MusicProviderAdapter {
+  readonly sourceId: MusicSourceId;
+  getCapabilities(): Promise<MusicCommandCapabilities>;
 }
 
 export type TrayMenuAction =

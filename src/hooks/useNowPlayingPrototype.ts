@@ -3,15 +3,11 @@ import { MOCK_TRACKS } from '../data/mockTracks';
 import {
   advanceTrackPosition,
 } from '../services/musicSourceManager';
-import {
-  loadWidgetSettings,
-  resetWidgetSettings,
-  saveWidgetSettings,
-} from '../services/settingsStorage';
-import type { Track, WidgetSettings } from '../types/music';
+import type { Track } from '../types/music';
+import { useWidgetSettings } from './useWidgetSettings';
 
 export function useNowPlayingPrototype() {
-  const [settings, setSettings] = useState<WidgetSettings>(() => loadWidgetSettings());
+  const { settings, updateSettings, resetSettings, getSettings } = useWidgetSettings();
   const [tracks] = useState<Track[]>(MOCK_TRACKS);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [currentTrack, setCurrentTrack] = useState<Track>(() => MOCK_TRACKS[0]);
@@ -31,11 +27,6 @@ export function useNowPlayingPrototype() {
     },
     [settings.notificationDurationSeconds],
   );
-
-  // Persist settings whenever updated
-  useEffect(() => {
-    saveWidgetSettings(settings);
-  }, [settings]);
 
   // Manage notification timer countdown when in Notification mode
   useEffect(() => {
@@ -125,7 +116,9 @@ export function useNowPlayingPrototype() {
   const handleSeek = useCallback((positionSeconds: number) => {
     setCurrentTrack((prev) => ({
       ...prev,
-      positionSeconds: Math.min(prev.durationSeconds, Math.max(0, positionSeconds)),
+      positionSeconds: prev.durationSeconds === null
+        ? prev.positionSeconds
+        : Math.min(prev.durationSeconds, Math.max(0, positionSeconds)),
     }));
   }, []);
 
@@ -147,6 +140,7 @@ export function useNowPlayingPrototype() {
   useEffect(() => {
     if (
       currentTrack.playbackState === 'playing' &&
+      currentTrack.durationSeconds !== null &&
       currentTrack.positionSeconds >= currentTrack.durationSeconds
     ) {
       switchToIndex(currentIndex + 1);
@@ -159,14 +153,6 @@ export function useNowPlayingPrototype() {
     switchToIndex,
   ]);
 
-  const updateSettings = useCallback((patch: Partial<WidgetSettings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
-  }, []);
-
-  const resetSettings = useCallback(() => {
-    setSettings(resetWidgetSettings());
-  }, []);
-
   const isWidgetVisible =
     settings.mode === 'persistent' ? true : notificationVisible;
 
@@ -174,6 +160,7 @@ export function useNowPlayingPrototype() {
     tracks,
     currentTrack,
     settings,
+    getSettings,
     isWidgetVisible,
     notificationSecondsLeft,
     updateSettings,
