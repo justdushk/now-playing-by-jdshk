@@ -23,6 +23,7 @@ use windows::{
 
 const SOURCE_ID: &str = "windows-smtc";
 const MAX_ARTWORK_BYTES: u64 = 12 * 1024 * 1024;
+const MAX_CACHED_COVERS: usize = 30;
 /// Safety net for players that change their timeline without raising an event.
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -521,8 +522,28 @@ fn save_thumbnail(
         let temporary = path.with_extension("tmp");
         std::fs::write(&temporary, bytes).map_err(|error| error.to_string())?;
         std::fs::rename(&temporary, &path).map_err(|error| error.to_string())?;
+        if let Err(error) = remove_old_covers(&root, MAX_CACHED_COVERS) {
+            log::warn!("Could not clean the artwork cache: {error}");
+        }
     }
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// Keeps the most recently saved covers. A removed one is simply saved again when needed.
+fn remove_old_covers(directory: &std::path::Path, keep: usize) -> std::io::Result<()> {
+    let mut covers = Vec::new();
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        let metadata = entry.metadata()?;
+        if metadata.is_file() && entry.file_name().to_string_lossy().starts_with("smtc-") {
+            covers.push((metadata.modified()?, entry.path()));
+        }
+    }
+    covers.sort_unstable_by(|a, b| b.cmp(a));
+    for (_, path) in covers.into_iter().skip(keep) {
+        std::fs::remove_file(path)?;
+    }
+    Ok(())
 }
 
 fn display_app_name(app_id: &str) -> Option<&'static str> {
@@ -657,7 +678,7 @@ pub fn execute_command(app: &AppHandle, request: MusicCommandRequest) -> Result<
 #[cfg(test)]
 mod tests {
     use super::{
-        display_app_name, duration_from_ticks, is_same_track, normalize_text,
+        display_app_name, duration_from_ticks, is_same_track, normalize_text, remove_old_covers,
         position_from_ticks, resolve_seek_range, seek_target_ticks, windows_time_to_unix_ms,
         Metadata, SeekRange,
     };
@@ -733,6 +754,26 @@ mod tests {
             Some("Microsoft Edge")
         );
         assert_eq!(display_app_name("A1B2C3D4E5F60718"), None);
+    }
+
+    #[test]
+    fn artwork_cache_keeps_only_the_newest_covers() {
+        let root = std::env::temp_dir().join(format!("now-playing-covers-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("unrelated.txt"), "").unwrap();
+        let start = std::time::SystemTime::now() - std::time::Duration::from_secs(1_000);
+        for index in 0..5_u64 {
+            let file = std::fs::File::create(root.join(format!("smtc-{index}.png"))).unwrap();
+            file.set_modified(start + std::time::Duration::from_secs(index)).unwrap();
+        }
+        remove_old_covers(&root, 2).unwrap();
+        let mut left: Vec<_> = std::fs::read_dir(&root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["smtc-3.png", "smtc-4.png", "unrelated.txt"]);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

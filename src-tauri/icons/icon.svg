@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sleeve" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F6CB85"/>
+      <stop offset="1" stop-color="#CF8B33"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".04"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#sleeve)"/>
+  <circle cx="512" cy="512" r="396" fill="#14161B"/>
+  <g fill="none" stroke="#343945" stroke-width="10">
+    <circle cx="512" cy="512" r="340"/>
+    <circle cx="512" cy="512" r="284"/>
+    <circle cx="512" cy="512" r="228"/>
+  </g>
+  <path d="M512 512 L232 232 A396 396 0 0 1 410 129 Z" fill="url(#shine)"/>
+  <path d="M512 512 L792 792 A396 396 0 0 1 614 895 Z" fill="url(#shine)"/>
+  <circle cx="512" cy="512" r="160" fill="#EDB55F"/>
+  <circle cx="512" cy="512" r="40" fill="#14161B"/>
+</svg>
